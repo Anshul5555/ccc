@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>IC555 Timer Calculator (Mono, Astable, Bistable)</title>
+<style>
+    body {
+        font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+        background: #e6f7ff;
+        margin: 0; padding: 0;
+        display: flex; justify-content: center; align-items: start;
+        min-height: 100vh;
+        padding: 20px;
+    }
+    .container {
+        background: #ffffff;
+        border-radius: 12px;
+        box-shadow: 0 8px 25px rgba(0,0,0,0.12);
+        max-width: 480px;
+        width: 100%;
+        padding: 24px;
+    }
+    h1 {
+        text-align: center;
+        color: #007acc;
+        margin-bottom: 20px;
+    }
+    label {
+        display: block;
+        margin: 12px 0 6px 0;
+        font-weight: 600;
+        color: #004d99;
+    }
+    input[type=number], select {
+        width: 100%;
+        padding: 8px 12px;
+        border: 1px solid #007acc;
+        border-radius: 6px;
+        font-size: 16px;
+        box-sizing: border-box;
+    }
+    button {
+        margin-top: 24px;
+        width: 100%;
+        padding: 12px;
+        font-size: 18px;
+        border: none;
+        background: #007acc;
+        color: white;
+        border-radius: 8px;
+        cursor: pointer;
+        transition: background 0.3s;
+    }
+    button:hover {
+        background: #005a99;
+    }
+    .output {
+        margin-top: 24px;
+        background: #cce6ff;
+        border-radius: 10px;
+        padding: 20px;
+        color: #003366;
+        font-size: 16px;
+        white-space: pre-wrap;
+    }
+    .formula {
+        font-size: 0.95rem;
+        background: #e1f0ff;
+        padding: 10px;
+        border-radius: 8px;
+        color: #004d99;
+        margin-top: 6px;
+        font-family: monospace;
+    }
+</style>
+</head>
+<body>
+<div class="container">
+    <h1>IC555 Timer Calculator</h1>
+    <label for="mode">Select Mode</label>
+    <select id="mode" onchange="resetForm()">
+        <option value="astable">Astable</option>
+        <option value="monostable">Monostable</option>
+        <option value="bistable">Bistable</option>
+    </select>
+
+    <div id="inputs-area">
+        <!-- Inputs will be dynamically injected here -->
+    </div>
+
+    <button onclick="calculate()">Calculate</button>
+
+    <div class="output" id="output"></div>
+</div>
+
+<script>
+const inputsArea = document.getElementById('inputs-area');
+const output = document.getElementById('output');
+
+function resetForm() {
+    output.textContent = '';
+    const mode = document.getElementById('mode').value;
+    inputsArea.innerHTML = '';
+
+    if(mode === 'astable') {
+        inputsArea.innerHTML = `
+            <label for="freq">Desired Frequency (Hz)</label>
+            <input type="number" id="freq" min="0.01" step="0.01" placeholder="e.g. 1000" required>
+
+            <label for="duty">Desired Duty Cycle (%)</label>
+            <input type="number" id="duty" min="1" max="99" step="0.1" placeholder="e.g. 60" required>
+
+            <label for="cap">Capacitor C (μF)</label>
+            <input type="number" id="cap" min="0.000001" step="0.000001" placeholder="e.g. 0.01" required>
+        `;
+    }
+    else if(mode === 'monostable') {
+        inputsArea.innerHTML = `
+            <label for="pulse">Desired Pulse Width T (seconds)</label>
+            <input type="number" id="pulse" min="0.000001" step="0.000001" placeholder="e.g. 0.01" required>
+
+            <label for="cap">Capacitor C (μF)</label>
+            <input type="number" id="cap" min="0.000001" step="0.000001" placeholder="e.g. 1" required>
+        `;
+    }
+    else if(mode === 'bistable') {
+        inputsArea.innerHTML = `<p>No resistor or capacitor calculations needed. Verify operation by toggling Set and Reset pins.</p>`;
+    }
+}
+
+function calculate() {
+    output.textContent = '';
+    const mode = document.getElementById('mode').value;
+
+    if(mode === 'astable') {
+        const f = parseFloat(document.getElementById('freq').value);
+        const d = parseFloat(document.getElementById('duty').value) / 100;
+        const c = parseFloat(document.getElementById('cap').value) * 1e-6; // uF to F
+
+        if(isNaN(f) || isNaN(d) || isNaN(c) || f <= 0 || d <= 0 || d >= 1 || c <= 0){
+            output.textContent = 'Please enter valid positive values and duty cycle between 1% and 99%.';
+            return;
+        }
+
+        // Calculate Ra and Rb
+        // Formulas rearranged:
+        // Ra = (1.44 * (2D - 1)) / (f * C) ohms
+        // Rb = (1.44 * (1 - D)) / (f * C) ohms
+
+        const Ra = (1.44 * (2*d - 1)) / (f * c);
+        const Rb = (1.44 * (1 - d)) / (f * c);
+
+        // Calculate theoretical Th, Tl, T, D for confirmation
+        const Th = 0.693 * (Ra + Rb) * c;
+        const Tl = 0.693 * Rb * c;
+        const T = Th + Tl;
+        const duty_calculated = Th / T;
+
+        const result = `
+Astable Mode Calculations:
+
+Ra (ohms): ${Ra.toFixed(0)} Ω
+Rb (ohms): ${Rb.toFixed(0)} Ω
+Total Period T: ${(T).toFixed(6)} s
+Frequency f: ${(1/T).toFixed(2)} Hz
+High Time Th: ${(Th).toFixed(6)} s
+Low Time Tl: ${(Tl).toFixed(6)} s
+Duty Cycle: ${(duty_calculated*100).toFixed(2)} %
+
+Formulas used:
+f = 1.44 / ((Ra + 2Rb) × C)
+Duty Cycle D = (Ra + Rb) / (Ra + 2Rb)
+High Time Th = 0.693 × (Ra + Rb) × C
+Low Time Tl = 0.693 × Rb × C
+
+Practical Verification:
+- Connect output to CRO.
+- Confirm frequency, duty cycle, high/low time matches these values.
+        `;
+
+        output.textContent = result.trim();
+    }
+
+    else if(mode === 'monostable') {
+        const T = parseFloat(document.getElementById('pulse').value);
+        const c = parseFloat(document.getElementById('cap').value) * 1e-6; // uF to F
+
+        if(isNaN(T) || isNaN(c) || T <= 0 || c <= 0){
+            output.textContent = 'Please enter valid positive values.';
+            return;
+        }
+
+        // Ra = T / (1.1 × C)
+        const Ra = T / (1.1 * c);
+
+        const result = `
+Monostable Mode Calculations:
+
+Pulse Width T (seconds): ${T.toFixed(6)} s
+Capacitor C: ${(c*1e6).toFixed(6)} μF
+Calculated Ra (ohms): ${Ra.toFixed(0)} Ω
+
+Formula used:
+T = 1.1 × Ra × C
+
+Practical Verification:
+- Trigger the timer input.
+- Measure output pulse width on CRO and compare to T.
+        `;
+
+        output.textContent = result.trim();
+    }
+
+    else if(mode === 'bistable') {
+        output.textContent = `
+Bistable Mode:
+
+- No resistor or capacitor calculations required.
+- Circuit toggles output on Set and Reset pin triggers.
+- Verify operation by sending pulses to Set and Reset inputs and observing output state change on CRO or voltmeter.
+        `.trim();
+    }
+}
+
+// Initialize form inputs for default mode
+resetForm();
+</script>
+</body>
+</html>
